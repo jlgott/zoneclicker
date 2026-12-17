@@ -16,6 +16,7 @@ from zoneclicker.core import (
     Rect,
     State,
     gate,
+    prune,
     trail_of,
     update,
 )
@@ -71,6 +72,19 @@ class GateTests(unittest.TestCase):
 
     def test_stray_release_passes(self) -> None:
         self.assertEqual(feed([(LETTER, False, True)]), [False])
+
+
+class PruneTests(unittest.TestCase):
+    def test_prune_drops_released_keys_and_keeps_held_ones(self) -> None:
+        g = Gate(frozenset({CTRL, LETTER}), frozenset({ENTER, 0x10}))
+        self.assertEqual(
+            prune(g, frozenset({LETTER, ENTER})),
+            Gate(frozenset({LETTER}), frozenset({ENTER})),
+        )
+
+    def test_prune_with_nothing_down_empties_the_gate(self) -> None:
+        g = Gate(frozenset({CTRL}), frozenset({LETTER}))
+        self.assertEqual(prune(g, frozenset()), Gate(frozenset(), frozenset()))
 
 
 SCREEN = Rect(0, 0, 900, 900)

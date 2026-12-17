@@ -350,3 +350,8 @@ def gate(g: Gate, vk: int, down: bool, capturing: bool) -> tuple[Gate, bool]:
     if vk in g.passed:
         return replace(g, passed=g.passed - {vk}), False
     return g, False
+
+
+def prune(g: Gate, down_now: frozenset[int]) -> Gate:
+    """Forget keys that are no longer physically down (their release was lost)."""
+    return Gate(g.owned & down_now, g.passed & down_now)

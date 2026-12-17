@@ -5,7 +5,7 @@ import queue
 import time
 import tkinter
 from ctypes import wintypes
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Literal, Protocol
 
@@ -36,6 +36,7 @@ from zoneclicker.core import (
     box_rect,
     gate,
     key_rect,
+    prune,
 )
 from zoneclicker.settings import Colors
 
@@ -90,13 +91,13 @@ def set_dpi_aware() -> None:
 @dataclass(slots=True)
 class Capture:
     on: bool
+    gate: Gate = field(default_factory=lambda: Gate(frozenset(), frozenset()))
 
 
 @dataclass(slots=True)
 class Hook:
     listener: keyboard.Listener | None
     hotkeys_down: set[int]
-    gate: Gate
 
 
 class KeyData(Protocol):
@@ -153,13 +154,20 @@ def on_key(
         else:
             hook.hotkeys_down.discard(data.vkCode)
         suppress(hook)
-    hook.gate, swallow = gate(hook.gate, data.vkCode, is_down, capture.on)
+    capture.gate, swallow = gate(capture.gate, data.vkCode, is_down, capture.on)
     if swallow:
         action = action_for_vk(data.vkCode) if is_down and capture.on else None
         if action is not None:
             actions.put(action)
         suppress(hook)
     return False
+
+
+def forget_released(capture: Capture) -> None:
+    """Drop gate keys that are no longer physically down (a release was lost)."""
+    tracked = capture.gate.owned | capture.gate.passed
+    down = frozenset(vk for vk in tracked if user32.GetAsyncKeyState(vk) & 0x8000)
+    capture.gate = prune(capture.gate, down)
 
 
 def hotkey_vk(name: str) -> int:
@@ -173,7 +181,7 @@ def start_hook(
     actions: queue.Queue[Action], capture: Capture, hotkeys: tuple[str, ...]
 ) -> keyboard.Listener:
     vks = frozenset(hotkey_vk(name) for name in hotkeys)
-    hook = Hook(None, set(), Gate(frozenset(), frozenset()))
+    hook = Hook(None, set())
     hook.listener = keyboard.Listener(
         win32_event_filter=partial(on_key, actions, capture, hook, vks)
     )
@@ -379,6 +387,7 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             edges.actions.put(Opened(primary_monitor_rect()))
         case SetCapture(on=on):
             edges.capture.on = on
+            forget_released(edges.capture)
         case DrawGrid(screen=screen, row=row):
             draw_grid(edges.overlay, screen, row)
         case DrawKeyboard(
