@@ -15,3 +15,5 @@ Esc or Right Alt closes it. Ctrl+C in the console to quit.
 Hotkey(s) and colours: edit settings.toml, then restart. Windows only for now.
 Log: every action goes to log/YYYY-MM-DD.jsonl. Replay one:
 `uv run python -m zoneclicker.replay log/<file>.jsonl`.
+
+License: MIT. See LICENSE.
