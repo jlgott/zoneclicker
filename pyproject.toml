@@ -1,0 +1,9 @@
+[project]
+name = "zoneclicker"
+version = "0.1.0"
+description = "Mouse-free clicking for Windows"
+requires-python = ">=3.11"
+dependencies = ["pynput"]
+
+[dependency-groups]
+dev = ["ruff", "ty"]

@@ -1,0 +1,17 @@
+# zoneclicker
+
+Mouse-free clicking for Windows, like Vim for the desktop. Nothing leaves the machine.
+
+Run:
+
+    uv sync
+    uv run python -m zoneclicker.main
+
+Press Right Alt. A grid of boxes covers the main monitor. Type two home-row letters
+(row, then column) to pick a box. A mini keyboard appears in it. Type a letter to
+highlight a key, Arrow keys to nudge the keyboard, Space to click, Enter to double-click.
+Esc or Right Alt closes it. Ctrl+C in the console to quit.
+
+Choices (hotkey, letters, colours, transparency): edit settings.toml, then restart.
+Log: every action goes to log/YYYY-MM-DD.jsonl. Replay one:
+`uv run python -m zoneclicker.replay log/<file>.jsonl`.
