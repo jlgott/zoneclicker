@@ -5,7 +5,9 @@ Mouse-free clicking for Windows, like Vim for the desktop. Nothing leaves the ma
 Run:
 
     uv sync
-    uv run python -m zoneclicker.main
+    uv run python -m zoneclicker
+
+The first `uv sync` needs internet to fetch the Python libraries. After that, zoneclicker runs fully offline.
 
 Press Right Alt. A grid of boxes covers the main monitor. Type two home-row letters
 (row, then column) to pick a box. A mini keyboard appears in it. Type a letter to
