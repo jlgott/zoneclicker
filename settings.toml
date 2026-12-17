@@ -1,0 +1,8 @@
+# zoneclicker settings. Restart after editing.
+hotkeys = ["alt_r"]           # pynput Key names; any of them opens/closes the overlay
+
+[colors]
+wash = "#ffffff"              # the light layer over the whole screen
+line = "#c8c8c8"
+label = "#d8d8d8"
+highlight = "#4da3ff"
