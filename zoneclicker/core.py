@@ -41,7 +41,12 @@ class Keyboard:
     trail: "tuple[Action, ...]"
 
 
-State = Hidden | Grid | Keyboard
+@dataclass(frozen=True, slots=True)
+class HelpOpen:
+    under: Grid | Keyboard
+
+
+State = Hidden | Grid | Keyboard | HelpOpen
 
 
 # Actions: things that happened
@@ -79,11 +84,16 @@ class Escape:
 
 
 @dataclass(frozen=True, slots=True)
+class Help:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
 class Opened:
     screen: Rect
 
 
-Action = Toggle | Letter | Arrow | Space | Enter | Escape | Opened
+Action = Toggle | Letter | Arrow | Space | Enter | Escape | Help | Opened
 
 
 # Effects: things to do
@@ -115,6 +125,11 @@ class DrawKeyboard:
 
 
 @dataclass(frozen=True, slots=True)
+class DrawHelp:
+    screen: Rect
+
+
+@dataclass(frozen=True, slots=True)
 class Hide:
     pass
 
@@ -126,7 +141,7 @@ class Click:
     count: int
 
 
-Effect = QueryScreen | SetCapture | DrawGrid | DrawKeyboard | Hide | Click
+Effect = QueryScreen | SetCapture | DrawGrid | DrawKeyboard | DrawHelp | Hide | Click
 
 
 # Geometry: pure functions, whole-desktop pixels
@@ -215,6 +230,8 @@ def level(state: State) -> int:
             return 2
         case Keyboard():
             return 3
+        case HelpOpen(under=under):
+            return level(under)
 
 
 def trail_of(state: State) -> tuple[Action, ...]:
@@ -223,6 +240,8 @@ def trail_of(state: State) -> tuple[Action, ...]:
             return ()
         case Grid(trail=trail) | Keyboard(trail=trail):
             return trail
+        case HelpOpen(under=under):
+            return under.trail
 
 
 def rebuild(trail: tuple[Action, ...]) -> State:
@@ -246,6 +265,8 @@ def on_escape(state: State) -> tuple[State, list[Effect]]:
     match state:
         case Hidden():
             return state, []
+        case HelpOpen(under=under):
+            return under, [draw_effect(under)]
         case Grid(row=None):
             return Hidden(), close()
         case Grid(trail=trail) | Keyboard(trail=trail):
@@ -264,8 +285,12 @@ def step(state: State, action: Action) -> tuple[State, list[Effect]]:
             return state, [QueryScreen()]
         case Hidden(), Opened(screen=screen):
             return Grid(screen, None, ()), [SetCapture(True), DrawGrid(screen, None)]
-        case Grid() | Keyboard(), Toggle():
+        case Grid() | Keyboard() | HelpOpen(), Toggle():
             return Hidden(), close()
+        case Grid() | Keyboard(), Help():
+            return HelpOpen(state), [DrawHelp(state.screen)]
+        case HelpOpen(under=under), Help():
+            return under, [draw_effect(under)]
         case Grid() | Keyboard(), Letter(ch=ch):
             return on_letter(state, ch)
         case Keyboard(), Arrow(dx=ax, dy=ay):

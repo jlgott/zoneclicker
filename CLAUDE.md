@@ -39,6 +39,7 @@ Python first, all bugs fixed in Python, then a straight port to Rust. So:
 - **Mini keyboard:** inside the chosen box, the 26 letters in QWERTY rows (10, 9, 7), sized to fit the box. Typing a letter highlights that key; typing another moves the highlight.
 - **Arrows** move the whole mini keyboard a few pixels per press; holding an arrow slides it (normal key repeat). No other movement tricks.
 - **Space** = single left click at the centre of the highlighted key. **Enter** = double click. With no key highlighted they do nothing. After a click the overlay closes.
+- **?** or **/** opens a help panel listing the keys; Esc (or ? again) closes it and returns to where you were. A small `? help` hint shows in the corner.
 - **Multi-monitor later, but ready now:** v1 draws on the main monitor only, but all coordinates are whole-desktop pixels and the process is per-monitor DPI aware, so more monitors means more grids, not a rewrite.
 
 ## Other rules

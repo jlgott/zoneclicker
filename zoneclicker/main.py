@@ -46,10 +46,12 @@ def main() -> None:
     actions: queue.Queue[Action] = queue.Queue()
     capture = Capture(False)
     overlay = make_overlay(settings.colors)
-    edges = Edges(actions, capture, overlay)
+    edges = Edges(actions, capture, overlay, settings.hotkeys)
     start_hook(actions, capture, settings.hotkeys)
     print(f"Ready. Press {', '.join(settings.hotkeys)} to open. Ctrl+C to quit.")
-    overlay.wash.after(10, pump, overlay.wash, actions, edges, Loop(Hidden(), settings.log))
+    overlay.wash.after(
+        10, pump, overlay.wash, actions, edges, Loop(Hidden(), settings.log)
+    )
     overlay.wash.mainloop()
 
 

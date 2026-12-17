@@ -10,6 +10,7 @@ from zoneclicker.core import (
     Arrow,
     Enter,
     Escape,
+    Help,
     Letter,
     Opened,
     Rect,
@@ -72,6 +73,8 @@ def parse_action(line: str) -> Action:
             return Enter()
         case "Escape":
             return Escape()
+        case "Help":
+            return Help()
         case "Opened":
             return Opened(parse_rect(data["screen"]))
         case name:

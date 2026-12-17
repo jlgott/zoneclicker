@@ -7,7 +7,7 @@ import tkinter
 from ctypes import wintypes
 from dataclasses import dataclass
 from functools import partial
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pynput import keyboard
 
@@ -18,10 +18,12 @@ from zoneclicker.core import (
     Arrow,
     Click,
     DrawGrid,
+    DrawHelp,
     DrawKeyboard,
     Effect,
     Enter,
     Escape,
+    Help,
     Hide,
     Letter,
     Opened,
@@ -46,6 +48,8 @@ WS_EX_NOACTIVATE = 0x08000000
 INPUT_MOUSE = 0
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+
+Anchor = Literal["w", "e", "center"]
 
 # Screen
 
@@ -105,6 +109,8 @@ def action_for_vk(vk: int) -> Action | None:
             return Enter()
         case 0x20:
             return Space()
+        case 0xBF:
+            return Help()
         case 0x25:
             return Arrow(-1, 0)
         case 0x26:
@@ -232,12 +238,51 @@ def hide(overlay: Overlay) -> None:
     overlay.visible = False
 
 
-def draw_text(overlay: Overlay, x: int, y: int, text: str, size: int) -> None:
+def draw_text(
+    overlay: Overlay, x: int, y: int, text: str, size: int, anchor: Anchor = "center"
+) -> None:
     """Light text with a dark outline, so it reads on any background."""
     font = ("Segoe UI", -size)
     for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-        overlay.canvas.create_text(x + ox, y + oy, text=text, font=font, fill="#404040")
-    overlay.canvas.create_text(x, y, text=text, font=font, fill=overlay.colors.label)
+        overlay.canvas.create_text(
+            x + ox, y + oy, text=text, font=font, fill="#404040", anchor=anchor
+        )
+    overlay.canvas.create_text(
+        x, y, text=text, font=font, fill=overlay.colors.label, anchor=anchor
+    )
+
+
+def draw_hint(overlay: Overlay, screen: Rect) -> None:
+    draw_text(overlay, screen.w - 40, screen.h - 20, "? help", 14)
+
+
+HELP_LINES: tuple[tuple[str, str], ...] = (
+    ("two letters", "pick a box (row, then column)"),
+    ("a letter", "highlight a key in the mini keyboard"),
+    ("arrows", "nudge the mini keyboard"),
+    ("space", "click"),
+    ("enter", "double-click"),
+    ("esc", "back one step (closes at the top)"),
+    ("? or /", "this help"),
+)
+
+
+def draw_help(overlay: Overlay, screen: Rect, hotkeys: tuple[str, ...]) -> None:
+    show(overlay, screen)
+    overlay.canvas.delete("all")
+    colors = overlay.colors
+    lines = (("  ".join(hotkeys), "open / close"), *HELP_LINES)
+    size = 22
+    step = size * 2
+    w, h = size * 30, step * (len(lines) + 1)
+    x, y = (screen.w - w) // 2, (screen.h - h) // 2
+    overlay.canvas.create_rectangle(
+        x, y, x + w, y + h, fill=colors.wash, outline=colors.line
+    )
+    for index, (keys, meaning) in enumerate(lines):
+        line_y = y + step * (index + 1)
+        draw_text(overlay, x + size * 8, line_y, keys, size, "e")
+        draw_text(overlay, x + size * 9, line_y, meaning, size, "w")
 
 
 def draw_grid(overlay: Overlay, screen: Rect, row: str | None) -> None:
@@ -253,6 +298,7 @@ def draw_grid(overlay: Overlay, screen: Rect, row: str | None) -> None:
             if row is None or row == row_letter:
                 x, y = box.x + box.w // 2, box.y + box.h // 2
                 draw_text(overlay, x, y, row_letter + col_letter, box.h // 3)
+    draw_hint(overlay, screen)
 
 
 def draw_keyboard(
@@ -277,6 +323,7 @@ def draw_keyboard(
             key.x, key.y, key.x + key.w, key.y + key.h, fill=fill, outline=colors.line
         )
         draw_text(overlay, key.x + key.w // 2, key.y + key.h // 2, letter, key.h // 2)
+    draw_hint(overlay, screen)
 
 
 # Mouse
@@ -319,6 +366,7 @@ class Edges:
     actions: queue.Queue[Action]
     capture: Capture
     overlay: Overlay
+    hotkeys: tuple[str, ...]
 
 
 def run_effect(effect: Effect, edges: Edges) -> None:
@@ -333,6 +381,8 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             screen=screen, box=box, highlighted=highlighted, dx=dx, dy=dy
         ):
             draw_keyboard(edges.overlay, screen, box, highlighted, dx, dy)
+        case DrawHelp(screen=screen):
+            draw_help(edges.overlay, screen, edges.hotkeys)
         case Hide():
             hide(edges.overlay)
         case Click(x=x, y=y, count=count):
