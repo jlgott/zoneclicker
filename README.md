@@ -12,7 +12,7 @@ Press Right Alt. A grid of boxes covers the main monitor. Type two home-row lett
 highlight a key, Arrow keys to nudge the keyboard, Space to click, Enter to double-click.
 Esc goes back one step (and closes at the top); Right Alt closes it. Ctrl+C in the console to quit.
 
-Hotkey(s), colours and logging: edit settings.toml, then restart. Windows only for now.
+Hotkey(s), colours, opacity and logging: edit settings.toml, then restart. Windows only for now.
 Log: every action goes to log/YYYY-MM-DD.jsonl. Replay one:
 `uv run python -m zoneclicker.replay log/<file>.jsonl`.
 

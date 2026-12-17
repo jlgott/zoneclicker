@@ -37,8 +37,6 @@ from zoneclicker.settings import Colors
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
 
-WASH_ALPHA = 0.12
-DRAW_ALPHA = 0.6
 KEY_COLOR = "#010101"  # drawn see-through on the drawing window
 LLKHF_INJECTED = 0x10
 MONITOR_DEFAULTTOPRIMARY = 1
@@ -199,7 +197,7 @@ def make_overlay(colors: Colors) -> Overlay:
     wash.configure(bg=colors.wash)
     draw = tkinter.Toplevel(wash)
     draw.configure(bg=KEY_COLOR)
-    for window, alpha in ((wash, WASH_ALPHA), (draw, DRAW_ALPHA)):
+    for window, alpha in ((wash, colors.wash_opacity), (draw, colors.draw_opacity)):
         window.overrideredirect(True)
         window.attributes("-topmost", True)
         window.attributes("-alpha", alpha)

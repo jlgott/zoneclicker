@@ -16,6 +16,8 @@ class Colors:
     line: str
     label: str
     highlight: str
+    wash_opacity: float
+    draw_opacity: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +33,16 @@ def read_color(name: str, value: object) -> str:
             f"settings.toml: colors.{name} must look like #rrggbb, got {value!r}"
         )
     return value
+
+
+def read_opacity(name: str, value: object) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise TypeError(f"settings.toml: colors.{name} must be a number from 0 to 1")
+    if not 0 <= value <= 1:
+        raise ValueError(
+            f"settings.toml: colors.{name} must be from 0 to 1, got {value!r}"
+        )
+    return float(value)
 
 
 def read_hotkeys(value: object) -> tuple[str, ...]:
@@ -56,6 +68,8 @@ def read_colors(value: object) -> Colors:
         read_color("line", value["line"]),
         read_color("label", value["label"]),
         read_color("highlight", value["highlight"]),
+        read_opacity("wash_opacity", value["wash_opacity"]),
+        read_opacity("draw_opacity", value["draw_opacity"]),
     )
 
 
