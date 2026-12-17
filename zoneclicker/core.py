@@ -28,17 +28,17 @@ class Hidden:
 class Grid:
     screen: Rect
     row: str | None
+    trail: "tuple[Action, ...]"
 
 
 @dataclass(frozen=True, slots=True)
 class Keyboard:
     screen: Rect
-    row: str
-    col: str
     box: Rect
     highlighted: str | None
     dx: int
     dy: int
+    trail: "tuple[Action, ...]"
 
 
 State = Hidden | Grid | Keyboard
@@ -174,10 +174,10 @@ def close() -> list[Effect]:
 def on_letter(state: Grid | Keyboard, ch: str) -> tuple[State, list[Effect]]:
     match state:
         case Grid(screen=screen, row=None) if ch in HOME:
-            return Grid(screen, ch), [DrawGrid(screen, ch)]
+            return Grid(screen, ch, ()), [DrawGrid(screen, ch)]
         case Grid(screen=screen, row=str() as row) if ch in HOME:
             box = box_rect(screen, row, ch)
-            return Keyboard(screen, row, ch, box, None, 0, 0), [
+            return Keyboard(screen, box, None, 0, 0, ()), [
                 DrawKeyboard(screen, box, None, 0, 0)
             ]
         case Keyboard(screen=screen, box=box, dx=dx, dy=dy) if ch in "".join(
@@ -205,19 +205,66 @@ def on_click(state: Keyboard, count: int) -> tuple[State, list[Effect]]:
     return Hidden(), [*close(), Click(x, y, count)]
 
 
-def update(state: State, action: Action) -> tuple[State, list[Effect]]:
+def level(state: State) -> int:
+    match state:
+        case Hidden():
+            return 0
+        case Grid(row=None):
+            return 1
+        case Grid():
+            return 2
+        case Keyboard():
+            return 3
+
+
+def trail_of(state: State) -> tuple[Action, ...]:
+    match state:
+        case Hidden():
+            return ()
+        case Grid(trail=trail) | Keyboard(trail=trail):
+            return trail
+
+
+def rebuild(trail: tuple[Action, ...]) -> State:
+    """Fold the normal update over the trail, starting from Hidden. Effects are dropped."""
+    state: State = Hidden()
+    for action in trail:
+        state, _ = update(state, action)
+    return state
+
+
+def draw_effect(state: Grid | Keyboard) -> Effect:
+    match state:
+        case Grid(screen=screen, row=row):
+            return DrawGrid(screen, row)
+        case Keyboard(screen=screen, box=box, highlighted=hl, dx=dx, dy=dy):
+            return DrawKeyboard(screen, box, hl, dx, dy)
+
+
+def on_escape(state: State) -> tuple[State, list[Effect]]:
+    """Back up one level: the longest trail prefix that rebuilds to a lower level."""
+    match state:
+        case Hidden():
+            return state, []
+        case Grid(row=None):
+            return Hidden(), close()
+        case Grid(trail=trail) | Keyboard(trail=trail):
+            for size in range(len(trail) - 1, 0, -1):
+                earlier = rebuild(trail[:size])
+                if level(earlier) < level(state) and isinstance(
+                    earlier, Grid | Keyboard
+                ):
+                    return earlier, [draw_effect(earlier)]
+            return Hidden(), close()
+
+
+def step(state: State, action: Action) -> tuple[State, list[Effect]]:
     match state, action:
         case Hidden(), Toggle():
             return state, [QueryScreen()]
         case Hidden(), Opened(screen=screen):
-            return Grid(screen, None), [SetCapture(True), DrawGrid(screen, None)]
+            return Grid(screen, None, ()), [SetCapture(True), DrawGrid(screen, None)]
         case Grid() | Keyboard(), Toggle():
-            return Hidden(), close()
-        case Keyboard(screen=screen, row=row), Escape():
-            return Grid(screen, row), [DrawGrid(screen, row)]
-        case Grid(screen=screen, row=str() as row), Escape():
-            return Grid(screen, None), [DrawGrid(screen, None)]
-        case Grid(row=None), Escape():
             return Hidden(), close()
         case Grid() | Keyboard(), Letter(ch=ch):
             return on_letter(state, ch)
@@ -229,3 +276,15 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return on_click(state, 2)
         case _:
             return state, []
+
+
+def update(state: State, action: Action) -> tuple[State, list[Effect]]:
+    if isinstance(action, Escape):
+        return on_escape(state)
+    new_state, effects = step(state, action)
+    match new_state:
+        case Grid() | Keyboard():
+            trail = (*trail_of(state), action)
+            return replace(new_state, trail=trail), effects
+        case _:
+            return new_state, effects
