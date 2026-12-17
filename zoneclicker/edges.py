@@ -1,0 +1,342 @@
+"""All IO: keyboard hook, overlay windows, mouse. Edges post Actions to one queue."""
+
+import ctypes
+import queue
+import time
+import tkinter
+from ctypes import wintypes
+from dataclasses import dataclass
+from functools import partial
+from typing import Protocol
+
+from pynput import keyboard
+
+from zoneclicker.core import (
+    HOME,
+    QWERTY_ROWS,
+    Action,
+    Arrow,
+    Click,
+    DrawGrid,
+    DrawKeyboard,
+    Effect,
+    Enter,
+    Escape,
+    Hide,
+    Letter,
+    Opened,
+    QueryScreen,
+    Rect,
+    SetCapture,
+    Space,
+    Toggle,
+    box_rect,
+    key_rect,
+)
+from zoneclicker.settings import Colors
+
+user32 = ctypes.WinDLL("user32", use_last_error=True)
+
+WASH_ALPHA = 0.12
+DRAW_ALPHA = 0.6
+KEY_COLOR = "#010101"  # drawn see-through on the drawing window
+LLKHF_INJECTED = 0x10
+MONITOR_DEFAULTTOPRIMARY = 1
+GWL_EXSTYLE = -20
+WS_EX_TRANSPARENT = 0x20
+WS_EX_NOACTIVATE = 0x08000000
+INPUT_MOUSE = 0
+MOUSEEVENTF_LEFTDOWN = 0x0002
+MOUSEEVENTF_LEFTUP = 0x0004
+
+# Screen
+
+
+class MONITORINFO(ctypes.Structure):
+    _fields_ = (
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    )
+
+
+def monitor_rect(monitor: int) -> Rect:
+    """Rect of one monitor in whole-desktop pixels. Later: call it for every monitor."""
+    info = MONITORINFO()
+    info.cbSize = ctypes.sizeof(MONITORINFO)
+    user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info))
+    r = info.rcMonitor
+    return Rect(r.left, r.top, r.right - r.left, r.bottom - r.top)
+
+
+def primary_monitor_rect() -> Rect:
+    user32.MonitorFromPoint.restype = wintypes.HANDLE
+    monitor = user32.MonitorFromPoint(wintypes.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY)
+    return monitor_rect(int(monitor))
+
+
+def set_dpi_aware() -> None:
+    ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # per-monitor
+
+
+# Keyboard hook
+
+
+@dataclass(slots=True)
+class Capture:
+    on: bool
+
+
+@dataclass(slots=True)
+class Hook:
+    listener: keyboard.Listener | None
+    hotkeys_down: set[int]
+
+
+class KeyData(Protocol):
+    vkCode: int
+    flags: int
+
+
+def action_for_vk(vk: int) -> Action | None:
+    match vk:
+        case 0x1B:
+            return Escape()
+        case 0x0D:
+            return Enter()
+        case 0x20:
+            return Space()
+        case 0x25:
+            return Arrow(-1, 0)
+        case 0x26:
+            return Arrow(0, -1)
+        case 0x27:
+            return Arrow(1, 0)
+        case 0x28:
+            return Arrow(0, 1)
+        case _ if 0x41 <= vk <= 0x5A:
+            return Letter(chr(vk).lower())
+        case _:
+            return None
+
+
+def suppress(hook: Hook) -> None:
+    if hook.listener is not None:
+        hook.listener.suppress_event()  # raises; pynput then eats the event system wide
+
+
+def on_key(
+    actions: queue.Queue[Action],
+    capture: Capture,
+    hook: Hook,
+    hotkey_vks: frozenset[int],
+    msg: int,
+    data: KeyData,
+) -> bool:
+    """pynput win32 filter, runs on the hook thread. Always returns False: no callbacks."""
+    if data.flags & LLKHF_INJECTED:
+        return False
+    is_down = msg in (0x100, 0x104)
+    if data.vkCode in hotkey_vks:
+        if is_down and data.vkCode not in hook.hotkeys_down:
+            actions.put(Toggle())  # key repeat must not toggle again
+        if is_down:
+            hook.hotkeys_down.add(data.vkCode)
+        else:
+            hook.hotkeys_down.discard(data.vkCode)
+        suppress(hook)
+    if capture.on:
+        action = action_for_vk(data.vkCode) if is_down else None
+        if action is not None:
+            actions.put(action)
+        suppress(hook)
+    return False
+
+
+def hotkey_vk(name: str) -> int:
+    vk = keyboard.Key[name].value.vk
+    if vk is None:
+        raise ValueError(f"hotkey {name} has no virtual key code")
+    return vk
+
+
+def start_hook(
+    actions: queue.Queue[Action], capture: Capture, hotkeys: tuple[str, ...]
+) -> keyboard.Listener:
+    vks = frozenset(hotkey_vk(name) for name in hotkeys)
+    hook = Hook(None, set())
+    hook.listener = keyboard.Listener(
+        win32_event_filter=partial(on_key, actions, capture, hook, vks)
+    )
+    hook.listener.start()
+    return hook.listener
+
+
+# Overlay: a white wash window with the drawing window lifted above it
+
+
+@dataclass(slots=True)
+class Overlay:
+    colors: Colors
+    wash: tkinter.Tk
+    draw: tkinter.Toplevel
+    canvas: tkinter.Canvas
+    visible: bool
+
+
+def click_through(window: tkinter.Misc) -> None:
+    """Never take focus, never catch clicks."""
+    hwnd = user32.GetParent(window.winfo_id())
+    style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+    user32.SetWindowLongW(
+        hwnd, GWL_EXSTYLE, style | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+    )
+
+
+def make_overlay(colors: Colors) -> Overlay:
+    wash = tkinter.Tk()
+    wash.configure(bg=colors.wash)
+    draw = tkinter.Toplevel(wash)
+    draw.configure(bg=KEY_COLOR)
+    for window, alpha in ((wash, WASH_ALPHA), (draw, DRAW_ALPHA)):
+        window.overrideredirect(True)
+        window.attributes("-topmost", True)
+        window.attributes("-alpha", alpha)
+    draw.attributes("-transparentcolor", KEY_COLOR)
+    canvas = tkinter.Canvas(draw, bg=KEY_COLOR, highlightthickness=0)
+    canvas.pack(fill="both", expand=True)
+    wash.update()
+    click_through(wash)
+    click_through(draw)
+    wash.withdraw()
+    draw.withdraw()
+    return Overlay(colors, wash, draw, canvas, False)
+
+
+def show(overlay: Overlay, screen: Rect) -> None:
+    if overlay.visible:
+        return
+    place = f"{screen.w}x{screen.h}{screen.x:+d}{screen.y:+d}"
+    overlay.wash.geometry(place)
+    overlay.draw.geometry(place)
+    overlay.wash.deiconify()
+    overlay.draw.deiconify()
+    overlay.wash.lift()
+    overlay.draw.lift(overlay.wash)
+    overlay.visible = True
+
+
+def hide(overlay: Overlay) -> None:
+    overlay.draw.withdraw()
+    overlay.wash.withdraw()
+    overlay.wash.update()  # the windows must be gone before any click
+    overlay.visible = False
+
+
+def draw_text(overlay: Overlay, x: int, y: int, text: str, size: int) -> None:
+    """Light text with a dark outline, so it reads on any background."""
+    font = ("Segoe UI", -size)
+    for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        overlay.canvas.create_text(x + ox, y + oy, text=text, font=font, fill="#404040")
+    overlay.canvas.create_text(x, y, text=text, font=font, fill=overlay.colors.label)
+
+
+def draw_grid(overlay: Overlay, screen: Rect, row: str | None) -> None:
+    show(overlay, screen)
+    overlay.canvas.delete("all")
+    local = Rect(0, 0, screen.w, screen.h)
+    for row_letter in HOME:
+        for col_letter in HOME:
+            box = box_rect(local, row_letter, col_letter)
+            overlay.canvas.create_rectangle(
+                box.x, box.y, box.x + box.w, box.y + box.h, outline=overlay.colors.line
+            )
+            if row is None or row == row_letter:
+                x, y = box.x + box.w // 2, box.y + box.h // 2
+                draw_text(overlay, x, y, row_letter + col_letter, box.h // 3)
+
+
+def draw_keyboard(
+    overlay: Overlay, screen: Rect, box: Rect, highlighted: str | None, dx: int, dy: int
+) -> None:
+    show(overlay, screen)
+    overlay.canvas.delete("all")
+    colors = overlay.colors
+    local = Rect(box.x - screen.x, box.y - screen.y, box.w, box.h)
+    overlay.canvas.create_rectangle(
+        local.x,
+        local.y,
+        local.x + local.w,
+        local.y + local.h,
+        fill=colors.wash,
+        outline=colors.line,
+    )
+    for letter in "".join(QWERTY_ROWS):
+        key = key_rect(local, letter, dx, dy)
+        fill = colors.highlight if letter == highlighted else ""
+        overlay.canvas.create_rectangle(
+            key.x, key.y, key.x + key.w, key.y + key.h, fill=fill, outline=colors.line
+        )
+        draw_text(overlay, key.x + key.w // 2, key.y + key.h // 2, letter, key.h // 2)
+
+
+# Mouse
+
+
+class MOUSEINPUT(ctypes.Structure):
+    _fields_ = (
+        ("dx", wintypes.LONG),
+        ("dy", wintypes.LONG),
+        ("mouseData", wintypes.DWORD),
+        ("dwFlags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    )
+
+
+class INPUT(ctypes.Structure):
+    _fields_ = (("type", wintypes.DWORD), ("mi", MOUSEINPUT))
+
+
+def mouse_input(flags: int) -> INPUT:
+    item = INPUT()
+    item.type = INPUT_MOUSE
+    item.mi = MOUSEINPUT(0, 0, 0, flags, 0, 0)
+    return item
+
+
+def click(x: int, y: int, count: int) -> None:
+    user32.SetCursorPos(x, y)
+    items = [mouse_input(MOUSEEVENTF_LEFTDOWN), mouse_input(MOUSEEVENTF_LEFTUP)] * count
+    array = (INPUT * len(items))(*items)
+    user32.SendInput(len(items), array, ctypes.sizeof(INPUT))
+
+
+# Effects
+
+
+@dataclass(frozen=True, slots=True)
+class Edges:
+    actions: queue.Queue[Action]
+    capture: Capture
+    overlay: Overlay
+
+
+def run_effect(effect: Effect, edges: Edges) -> None:
+    match effect:
+        case QueryScreen():
+            edges.actions.put(Opened(primary_monitor_rect()))
+        case SetCapture(on=on):
+            edges.capture.on = on
+        case DrawGrid(screen=screen, row=row):
+            draw_grid(edges.overlay, screen, row)
+        case DrawKeyboard(
+            screen=screen, box=box, highlighted=highlighted, dx=dx, dy=dy
+        ):
+            draw_keyboard(edges.overlay, screen, box, highlighted, dx, dy)
+        case Hide():
+            hide(edges.overlay)
+        case Click(x=x, y=y, count=count):
+            time.sleep(0.03)  # let the desktop repaint under the gone overlay
+            click(x, y, count)
