@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 @dataclass(slots=True)
 class Loop:
     state: State
+    log: bool
 
 
 def pump(
@@ -31,7 +32,8 @@ def pump(
     """Every 10 ms: log, update, run effects for each queued action."""
     while not actions.empty():
         action = actions.get()
-        append_action(LOG_DIR, action)
+        if loop.log:
+            append_action(LOG_DIR, action)
         loop.state, effects = update(loop.state, action)
         for effect in effects:
             run_effect(effect, edges)
@@ -47,7 +49,7 @@ def main() -> None:
     edges = Edges(actions, capture, overlay)
     start_hook(actions, capture, settings.hotkeys)
     print(f"Ready. Press {', '.join(settings.hotkeys)} to open. Ctrl+C to quit.")
-    overlay.wash.after(10, pump, overlay.wash, actions, edges, Loop(Hidden()))
+    overlay.wash.after(10, pump, overlay.wash, actions, edges, Loop(Hidden(), settings.log))
     overlay.wash.mainloop()
 
 

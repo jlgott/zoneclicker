@@ -35,7 +35,7 @@ Python first, all bugs fixed in Python, then a straight port to Rust. So:
 - **Right Alt** opens the overlay; pressed again, or **Esc** at any time, closes it. While the overlay is open, all keys are swallowed so they never reach other apps. Right Alt is always swallowed.
 - **Grid:** 9×9 boxes over the main monitor, labelled with home-row pairs from `a s d f g h j k l`. First letter = row, second = column ("df" = row d, column f). Labels are light gray outlined letters; the whole overlay is translucent.
 - While open, a very light white translucent layer covers the whole screen, so you can see it's active.
-- The hotkey(s) and colours are set in `settings.toml`.
+- The hotkey(s), colours and whether to keep the action log are set in `settings.toml`.
 - **Mini keyboard:** inside the chosen box, the 26 letters in QWERTY rows (10, 9, 7), sized to fit the box. Typing a letter highlights that key; typing another moves the highlight.
 - **Arrows** move the whole mini keyboard a few pixels per press; holding an arrow slides it (normal key repeat). No other movement tricks.
 - **Space** = single left click at the centre of the highlighted key. **Enter** = double click. With no key highlighted they do nothing. After a click the overlay closes.
@@ -53,7 +53,7 @@ Python first, all bugs fixed in Python, then a straight port to Rust. So:
 - `zoneclicker/core.py` — State, Action, Effect types, geometry, and the pure `update`. No IO imports.
 - `zoneclicker/edges.py` — keyboard hook, overlay window, mouse clicks, effect runner.
 - `zoneclicker/settings.py` — read and check `settings.toml`.
-- `settings.toml` — the user's choices: hotkey(s) and colours.
+- `settings.toml` — the user's choices: hotkey(s), colours, log on/off.
 - `zoneclicker/log.py` — append actions to the log, read them back.
 - `zoneclicker/replay.py` — run a log through `update`, print each step.
 - `zoneclicker/main.py` — wiring and the loop only.

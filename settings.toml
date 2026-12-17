@@ -1,5 +1,6 @@
 # zoneclicker settings. Restart after editing.
 hotkeys = ["alt_r"]           # pynput Key names; any of them opens/closes the overlay
+log = false                   # true: keep every action in log/YYYY-MM-DD.jsonl (for replay and bug hunting)
 
 [colors]
 wash = "#ffffff"              # the light layer over the whole screen

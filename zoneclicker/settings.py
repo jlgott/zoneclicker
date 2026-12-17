@@ -21,6 +21,7 @@ class Colors:
 @dataclass(frozen=True, slots=True)
 class Settings:
     hotkeys: tuple[str, ...]
+    log: bool
     colors: Colors
 
 
@@ -41,6 +42,12 @@ def read_hotkeys(value: object) -> tuple[str, ...]:
     return tuple(str(name) for name in value)
 
 
+def read_log(value: object) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError(f"settings.toml: log must be true or false, got {value!r}")
+    return value
+
+
 def read_colors(value: object) -> Colors:
     if not isinstance(value, dict):
         raise TypeError("settings.toml: missing [colors] section")
@@ -55,4 +62,8 @@ def read_colors(value: object) -> Colors:
 def load_settings(path: Path) -> Settings:
     with path.open("rb") as file:
         data: dict[str, object] = tomllib.load(file)
-    return Settings(read_hotkeys(data["hotkeys"]), read_colors(data["colors"]))
+    return Settings(
+        read_hotkeys(data["hotkeys"]),
+        read_log(data["log"]),
+        read_colors(data["colors"]),
+    )
