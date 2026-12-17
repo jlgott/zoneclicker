@@ -313,3 +313,29 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return replace(new_state, trail=trail), effects
         case _:
             return new_state, effects
+
+
+# Key gate: a key's release goes where its press went
+
+
+@dataclass(frozen=True, slots=True)
+class Gate:
+    owned: frozenset[int]  # vk codes pressed while capturing: the overlay owns them
+    passed: frozenset[int]  # vk codes pressed while not capturing: the app owns them
+
+
+def gate(g: Gate, vk: int, down: bool, capturing: bool) -> tuple[Gate, bool]:
+    """Decide whether to swallow one key event. Returns (new gate, swallow)."""
+    if down:
+        if vk in g.owned:
+            return g, True
+        if vk in g.passed:
+            return g, False
+        if capturing:
+            return replace(g, owned=g.owned | {vk}), True
+        return replace(g, passed=g.passed | {vk}), False
+    if vk in g.owned:
+        return replace(g, owned=g.owned - {vk}), True
+    if vk in g.passed:
+        return replace(g, passed=g.passed - {vk}), False
+    return g, False
