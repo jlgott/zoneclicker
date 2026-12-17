@@ -2,7 +2,23 @@
 
 import unittest
 
-from zoneclicker.core import Gate, gate
+from zoneclicker.core import (
+    Action,
+    Arrow,
+    Enter,
+    Escape,
+    Gate,
+    Grid,
+    Hidden,
+    Keyboard,
+    Letter,
+    Opened,
+    Rect,
+    State,
+    gate,
+    trail_of,
+    update,
+)
 
 CTRL = 0xA2
 LETTER = 0x41
@@ -55,6 +71,43 @@ class GateTests(unittest.TestCase):
 
     def test_stray_release_passes(self) -> None:
         self.assertEqual(feed([(LETTER, False, True)]), [False])
+
+
+SCREEN = Rect(0, 0, 900, 900)
+
+
+def run(actions: list[Action]) -> State:
+    state: State = Hidden()
+    for action in actions:
+        state, _ = update(state, action)
+    return state
+
+
+class TrailTests(unittest.TestCase):
+    def test_escape_goes_back_one_level_as_before(self) -> None:
+        opened: list[Action] = [Opened(SCREEN), Letter("d"), Letter("f"), Letter("k")]
+        state = run(opened)
+        self.assertIsInstance(state, Keyboard)
+        back, _ = update(state, Escape())
+        self.assertEqual(back, run(opened[:2]))
+        self.assertIsInstance(back, Grid)
+
+    def test_many_arrows_keep_trail_small_and_escape_is_fast(self) -> None:
+        state = run([Opened(SCREEN), Letter("d"), Letter("f"), Letter("k")])
+        for _ in range(20_000):
+            state, _ = update(state, Arrow(1, 0))
+        self.assertLess(len(trail_of(state)), 10)
+        assert isinstance(state, Keyboard)
+        self.assertEqual(state.dx, 60_000)
+        back, _ = update(state, Escape())
+        self.assertIsInstance(back, Grid)
+
+    def test_ignored_actions_are_not_remembered(self) -> None:
+        state = run([Opened(SCREEN), Letter("d")])
+        before = trail_of(state)
+        state, _ = update(state, Enter())
+        state, _ = update(state, Letter("1"))
+        self.assertEqual(trail_of(state), before)
 
 
 if __name__ == "__main__":

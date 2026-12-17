@@ -279,6 +279,15 @@ def on_escape(state: State) -> tuple[State, list[Effect]]:
             return Hidden(), close()
 
 
+def extend_trail(trail: tuple[Action, ...], action: Action) -> tuple[Action, ...]:
+    """Add an action; consecutive arrow nudges merge into one entry (deltas summed)."""
+    match trail[-1:], action:
+        case (Arrow(dx=px, dy=py),), Arrow(dx=ax, dy=ay):
+            return (*trail[:-1], Arrow(px + ax, py + ay))
+        case _:
+            return (*trail, action)
+
+
 def step(state: State, action: Action) -> tuple[State, list[Effect]]:
     match state, action:
         case Hidden(), Toggle():
@@ -307,9 +316,11 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
     if isinstance(action, Escape):
         return on_escape(state)
     new_state, effects = step(state, action)
+    if new_state == state:
+        return state, effects  # ignored action: nothing to remember
     match new_state:
         case Grid() | Keyboard():
-            trail = (*trail_of(state), action)
+            trail = extend_trail(trail_of(state), action)
             return replace(new_state, trail=trail), effects
         case _:
             return new_state, effects
