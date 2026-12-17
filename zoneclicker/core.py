@@ -33,6 +33,8 @@ class Grid:
 @dataclass(frozen=True, slots=True)
 class Keyboard:
     screen: Rect
+    row: str
+    col: str
     box: Rect
     highlighted: str | None
     dx: int
@@ -175,7 +177,7 @@ def on_letter(state: Grid | Keyboard, ch: str) -> tuple[State, list[Effect]]:
             return Grid(screen, ch), [DrawGrid(screen, ch)]
         case Grid(screen=screen, row=str() as row) if ch in HOME:
             box = box_rect(screen, row, ch)
-            return Keyboard(screen, box, None, 0, 0), [
+            return Keyboard(screen, row, ch, box, None, 0, 0), [
                 DrawKeyboard(screen, box, None, 0, 0)
             ]
         case Keyboard(screen=screen, box=box, dx=dx, dy=dy) if ch in "".join(
@@ -209,7 +211,13 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return state, [QueryScreen()]
         case Hidden(), Opened(screen=screen):
             return Grid(screen, None), [SetCapture(True), DrawGrid(screen, None)]
-        case Grid() | Keyboard(), Escape() | Toggle():
+        case Grid() | Keyboard(), Toggle():
+            return Hidden(), close()
+        case Keyboard(screen=screen, row=row), Escape():
+            return Grid(screen, row), [DrawGrid(screen, row)]
+        case Grid(screen=screen, row=str() as row), Escape():
+            return Grid(screen, None), [DrawGrid(screen, None)]
+        case Grid(row=None), Escape():
             return Hidden(), close()
         case Grid() | Keyboard(), Letter(ch=ch):
             return on_letter(state, ch)

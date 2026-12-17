@@ -10,7 +10,7 @@ Run:
 Press Right Alt. A grid of boxes covers the main monitor. Type two home-row letters
 (row, then column) to pick a box. A mini keyboard appears in it. Type a letter to
 highlight a key, Arrow keys to nudge the keyboard, Space to click, Enter to double-click.
-Esc or Right Alt closes it. Ctrl+C in the console to quit.
+Esc goes back one step (and closes at the top); Right Alt closes it. Ctrl+C in the console to quit.
 
 Hotkey(s), colours and logging: edit settings.toml, then restart. Windows only for now.
 Log: every action goes to log/YYYY-MM-DD.jsonl. Replay one:

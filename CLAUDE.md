@@ -32,7 +32,7 @@ Python first, all bugs fixed in Python, then a straight port to Rust. So:
 
 ## Behaviour (v1)
 
-- **Right Alt** opens the overlay; pressed again, or **Esc** at any time, closes it. While the overlay is open, all keys are swallowed so they never reach other apps. Right Alt is always swallowed.
+- **Right Alt** opens the overlay; pressed again closes it. **Esc** goes back one level (keyboard → grid with the row chosen → empty grid → off). While the overlay is open, all keys are swallowed so they never reach other apps. Right Alt is always swallowed.
 - **Grid:** 9×9 boxes over the main monitor, labelled with home-row pairs from `a s d f g h j k l`. First letter = row, second = column ("df" = row d, column f). Labels are light gray outlined letters; the whole overlay is translucent.
 - While open, a very light white translucent layer covers the whole screen, so you can see it's active.
 - The hotkey(s), colours and whether to keep the action log are set in `settings.toml`.
