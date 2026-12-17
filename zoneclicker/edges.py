@@ -253,7 +253,7 @@ def draw_text(
 
 
 def draw_hint(overlay: Overlay, screen: Rect) -> None:
-    draw_text(overlay, screen.w - 40, screen.h - 20, "? help", 14)
+    draw_text(overlay, screen.w // 2, 8, "press ?  for help", 32, "n")
 
 
 HELP_LINES: tuple[tuple[str, str], ...] = (
