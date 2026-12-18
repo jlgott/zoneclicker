@@ -36,7 +36,10 @@ class Loop:
 def handle(action: Action, edges: Edges, loop: Loop) -> list[Failed]:
     """Log, update, run effects for one action. Returns what the effects reported."""
     if loop.log:
-        append_action(LOG_DIR, action)
+        try:
+            append_action(LOG_DIR, action)
+        except OSError as error:  # the log cannot log its own failure
+            print(f"zoneclicker: note: log write failed: {error}", flush=True)
     loop.state, effects = update(loop.state, action)
     results = [run_effect(effect, edges) for effect in effects]
     return [result for result in results if result is not None]
