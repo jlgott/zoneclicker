@@ -386,17 +386,16 @@ def mouse_input(flags: int) -> INPUT:
 
 
 def click(x: int, y: int, count: int) -> Failed | None:
-    set_ok = bool(user32.SetCursorPos(x, y))
-    set_error = win_error()
+    moved = click_result(bool(user32.SetCursorPos(x, y)), 0, 0)
+    if moved is not None:  # never click where the cursor happens to be
+        return Failed("click", f"{moved.detail} ({win_error()})")
     items = [mouse_input(MOUSEEVENTF_LEFTDOWN), mouse_input(MOUSEEVENTF_LEFTUP)] * count
     array = (INPUT * len(items))(*items)
     sent = int(user32.SendInput(len(items), array, ctypes.sizeof(INPUT)))
-    failed = click_result(set_ok, sent, len(items))
+    failed = click_result(True, sent, len(items))
     if failed is None:
         return None
-    return Failed(
-        "click", f"{failed.detail} ({set_error if not set_ok else win_error()})"
-    )
+    return Failed("click", f"{failed.detail} ({win_error()})")
 
 
 # Effects
