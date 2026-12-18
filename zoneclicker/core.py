@@ -455,6 +455,14 @@ def gate(g: Gate, vk: int, down: bool, capturing: bool) -> tuple[Gate, bool]:
     return g, False
 
 
-def prune(g: Gate, down_now: frozenset[int]) -> Gate:
-    """Forget keys that are no longer physically down (their release was lost)."""
-    return Gate(g.owned & down_now, g.passed & down_now)
+def prune(g: Gate, down_now: frozenset[int], capture_on: bool) -> Gate:
+    """Forget keys that are no longer physically down (their release was lost).
+
+    Keys the hook swallows never show as down in GetAsyncKeyState. So when
+    capture turns OFF, a held owned key looks up even though it is still held;
+    keep `owned` so its repeats and release stay swallowed. Only `passed` keys
+    are real, so prune those. When capture turns ON, prune both.
+    """
+    if capture_on:
+        return Gate(g.owned & down_now, g.passed & down_now)
+    return Gate(g.owned, g.passed & down_now)

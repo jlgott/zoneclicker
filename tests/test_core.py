@@ -92,13 +92,32 @@ class PruneTests(unittest.TestCase):
     def test_prune_drops_released_keys_and_keeps_held_ones(self) -> None:
         g = Gate(frozenset({CTRL, LETTER}), frozenset({ENTER, 0x10}))
         self.assertEqual(
-            prune(g, frozenset({LETTER, ENTER})),
+            prune(g, frozenset({LETTER, ENTER}), capture_on=True),
             Gate(frozenset({LETTER}), frozenset({ENTER})),
         )
 
     def test_prune_with_nothing_down_empties_the_gate(self) -> None:
         g = Gate(frozenset({CTRL}), frozenset({LETTER}))
-        self.assertEqual(prune(g, frozenset()), Gate(frozenset(), frozenset()))
+        self.assertEqual(
+            prune(g, frozenset(), capture_on=True), Gate(frozenset(), frozenset())
+        )
+
+    def test_prune_with_capture_off_keeps_owned_and_prunes_passed(self) -> None:
+        g = Gate(frozenset({ENTER}), frozenset({LETTER}))
+        self.assertEqual(
+            prune(g, frozenset(), capture_on=False),
+            Gate(frozenset({ENTER}), frozenset()),
+        )
+
+    def test_held_enter_survives_close_prune_and_repeats_stay_swallowed(self) -> None:
+        g = Gate(frozenset(), frozenset())
+        g, first = gate(g, ENTER, True, True)
+        g = prune(g, frozenset(), capture_on=False)
+        g, repeat1 = gate(g, ENTER, True, False)
+        g, repeat2 = gate(g, ENTER, True, False)
+        g, release = gate(g, ENTER, False, False)
+        self.assertEqual([first, repeat1, repeat2, release], [True, True, True, True])
+        self.assertEqual(g, Gate(frozenset(), frozenset()))
 
 
 SCREEN = Rect(0, 0, 900, 900)

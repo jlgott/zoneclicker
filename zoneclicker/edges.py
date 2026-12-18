@@ -192,7 +192,7 @@ def forget_released(capture: Capture) -> None:
     """Drop gate keys that are no longer physically down (a release was lost)."""
     tracked = capture.gate.owned | capture.gate.passed
     down = frozenset(vk for vk in tracked if user32.GetAsyncKeyState(vk) & 0x8000)
-    capture.gate = prune(capture.gate, down)
+    capture.gate = prune(capture.gate, down, capture.on)
 
 
 def hotkey_vk(name: str) -> int:
