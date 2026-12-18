@@ -10,6 +10,8 @@ from zoneclicker.core import (
     Arrow,
     Enter,
     Escape,
+    Failed,
+    FailKind,
     Help,
     Letter,
     Opened,
@@ -57,6 +59,24 @@ def parse_rect(value: object) -> Rect:
     )
 
 
+def parse_kind(value: object) -> FailKind:
+    match value:
+        case "click":
+            return "click"
+        case "draw":
+            return "draw"
+        case "screen":
+            return "screen"
+        case "overlay":
+            return "overlay"
+        case "crash":
+            return "crash"
+        case "hook":
+            return "hook"
+        case _:
+            raise ValueError(f"unknown failure kind in log: {value!r}")
+
+
 def parse_action(line: str) -> Action:
     """Read one log line back into an action."""
     data = as_dict(json.loads(line))
@@ -77,5 +97,7 @@ def parse_action(line: str) -> Action:
             return Help()
         case "Opened":
             return Opened(parse_rect(data["screen"]))
+        case "Failed":
+            return Failed(parse_kind(data["kind"]), str(data["detail"]))
         case name:
             raise ValueError(f"unknown action in log: {name}")

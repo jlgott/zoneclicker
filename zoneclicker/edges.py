@@ -29,6 +29,7 @@ from zoneclicker.core import (
     Letter,
     Opened,
     QueryScreen,
+    Quit,
     Rect,
     Report,
     SetCapture,
@@ -419,3 +420,5 @@ def run_effect(effect: Effect, edges: Edges) -> None:
             click(x, y, count)
         case Report(text=text):
             print(f"zoneclicker: {text}", flush=True)
+        case Quit():
+            edges.overlay.wash.quit()

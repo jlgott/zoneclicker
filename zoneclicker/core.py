@@ -1,6 +1,7 @@
 """Pure state machine: update(state, action) -> (new_state, effects). No IO here."""
 
 from dataclasses import dataclass, replace
+from typing import Literal
 
 HOME: str = "asdfghjkl"
 QWERTY_ROWS: tuple[str, ...] = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
@@ -48,6 +49,9 @@ class HelpOpen:
 
 State = Hidden | Grid | Keyboard | HelpOpen
 
+FailKind = Literal["click", "draw", "screen", "overlay", "crash", "hook"]
+Severity = Literal["note", "reset", "fatal"]
+
 
 # Actions: things that happened
 
@@ -93,7 +97,13 @@ class Opened:
     screen: Rect
 
 
-Action = Toggle | Letter | Arrow | Space | Enter | Escape | Help | Opened
+@dataclass(frozen=True, slots=True)
+class Failed:
+    kind: FailKind
+    detail: str
+
+
+Action = Toggle | Letter | Arrow | Space | Enter | Escape | Help | Opened | Failed
 
 
 # Effects: things to do
@@ -146,6 +156,11 @@ class Report:
     text: str
 
 
+@dataclass(frozen=True, slots=True)
+class Quit:
+    pass
+
+
 Effect = (
     QueryScreen
     | SetCapture
@@ -155,6 +170,7 @@ Effect = (
     | Hide
     | Click
     | Report
+    | Quit
 )
 
 
@@ -343,9 +359,34 @@ def step(state: State, action: Action) -> tuple[State, list[Effect]]:
             return state, []
 
 
+def severity(kind: FailKind) -> Severity:
+    """note: tell the user, change nothing. reset: close the overlay. fatal: quit."""
+    match kind:
+        case "click" | "draw":
+            return "note"
+        case "screen" | "overlay" | "crash":
+            return "reset"
+        case "hook":
+            return "fatal"
+
+
+def on_failed(state: State, failed: Failed) -> tuple[State, list[Effect]]:
+    """No retries: report, and reset or quit when the failure is serious."""
+    report = Report(f"{failed.kind} failed: {failed.detail}")
+    match severity(failed.kind):
+        case "note":
+            return state, [report]
+        case "reset":
+            return Hidden(), [*close(), report]
+        case "fatal":
+            return Hidden(), [*close(), report, Quit()]
+
+
 def update(state: State, action: Action) -> tuple[State, list[Effect]]:
     if isinstance(action, Escape):
         return on_escape(state)
+    if isinstance(action, Failed):
+        return on_failed(state, action)
     new_state, effects = step(state, action)
     if new_state == state:
         return state, effects  # ignored action: nothing to remember

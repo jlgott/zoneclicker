@@ -1,30 +1,38 @@
 """Tests for the pure core. Run: uv run python -m unittest discover -s tests -v"""
 
 import unittest
+from datetime import UTC, datetime
 
 from zoneclicker.core import (
     Action,
     Arrow,
     Enter,
     Escape,
+    Failed,
+    FailKind,
     Gate,
     Grid,
     HelpOpen,
     Hidden,
+    Hide,
     Keyboard,
     Letter,
     Opened,
+    Quit,
     Rect,
     Report,
+    SetCapture,
     Space,
     State,
     check,
     clamp_nudge,
     gate,
     prune,
+    severity,
     trail_of,
     update,
 )
+from zoneclicker.log import action_line, parse_action
 
 CTRL = 0xA2
 LETTER = 0x41
@@ -174,6 +182,57 @@ class ClickGuardTests(unittest.TestCase):
         new_state, effects = update(state, Space())
         self.assertEqual(new_state, state)
         self.assertEqual(effects, [Report("click point off screen")])
+
+
+KINDS: list[FailKind] = ["click", "draw", "screen", "overlay", "crash", "hook"]
+
+
+class FailedTests(unittest.TestCase):
+    def test_severity_of_every_kind(self) -> None:
+        got = [severity(kind) for kind in KINDS]
+        self.assertEqual(got, ["note", "note", "reset", "reset", "reset", "fatal"])
+
+    def test_note_reports_and_changes_nothing(self) -> None:
+        state = run([Opened(SCREEN), Letter("d")])
+        new_state, effects = update(state, Failed("click", "boom"))
+        self.assertEqual(new_state, state)
+        self.assertEqual(effects, [Report("click failed: boom")])
+
+    def test_reset_hides_and_stops_capture(self) -> None:
+        state = run([Opened(SCREEN), Letter("d")])
+        new_state, effects = update(state, Failed("screen", "no monitor"))
+        self.assertEqual(new_state, Hidden())
+        self.assertEqual(
+            effects,
+            [Hide(), SetCapture(False), Report("screen failed: no monitor")],
+        )
+
+    def test_fatal_also_quits(self) -> None:
+        new_state, effects = update(Hidden(), Failed("hook", "stopped"))
+        self.assertEqual(new_state, Hidden())
+        self.assertEqual(
+            effects,
+            [Hide(), SetCapture(False), Report("hook failed: stopped"), Quit()],
+        )
+
+    def test_failed_never_enters_the_trail(self) -> None:
+        state = run([Opened(SCREEN), Letter("d")])
+        before = trail_of(state)
+        state, _ = update(state, Failed("draw", "x"))
+        self.assertEqual(trail_of(state), before)
+
+
+class LogTests(unittest.TestCase):
+    def test_every_kind_of_failed_round_trips(self) -> None:
+        for kind in KINDS:
+            action = Failed(kind, 'bad "quote" \u00e9')
+            line = action_line(action, datetime(2026, 1, 1, tzinfo=UTC))
+            self.assertEqual(parse_action(line), action)
+
+    def test_unknown_kind_is_rejected(self) -> None:
+        line = '{"action": "Failed", "kind": "nope", "detail": ""}'
+        with self.assertRaises(ValueError):
+            parse_action(line)
 
 
 if __name__ == "__main__":
