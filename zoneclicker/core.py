@@ -398,6 +398,15 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return new_state, effects
 
 
+def click_result(set_ok: bool, sent: int, expected: int) -> Failed | None:
+    """Judge the Win32 click calls: did SetCursorPos work, and did SendInput send all?"""
+    if not set_ok:
+        return Failed("click", "SetCursorPos failed")
+    if sent != expected:
+        return Failed("click", f"SendInput sent {sent} of {expected} events")
+    return None
+
+
 def check(state: State) -> list[str]:
     """Invariants every reachable state must hold. Returns violations (empty = ok)."""
     problems: list[str] = []

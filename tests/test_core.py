@@ -26,6 +26,7 @@ from zoneclicker.core import (
     State,
     check,
     clamp_nudge,
+    click_result,
     gate,
     prune,
     severity,
@@ -233,6 +234,26 @@ class LogTests(unittest.TestCase):
         line = '{"action": "Failed", "kind": "nope", "detail": ""}'
         with self.assertRaises(ValueError):
             parse_action(line)
+
+
+class ClickResultTests(unittest.TestCase):
+    def test_all_good_is_none(self) -> None:
+        self.assertIsNone(click_result(True, 4, 4))
+
+    def test_cursor_failure(self) -> None:
+        self.assertEqual(
+            click_result(False, 4, 4), Failed("click", "SetCursorPos failed")
+        )
+
+    def test_short_send(self) -> None:
+        self.assertEqual(
+            click_result(True, 1, 4), Failed("click", "SendInput sent 1 of 4 events")
+        )
+
+    def test_cursor_failure_wins_over_short_send(self) -> None:
+        self.assertEqual(
+            click_result(False, 0, 2), Failed("click", "SetCursorPos failed")
+        )
 
 
 if __name__ == "__main__":

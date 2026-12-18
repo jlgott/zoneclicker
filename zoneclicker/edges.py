@@ -23,6 +23,7 @@ from zoneclicker.core import (
     Effect,
     Enter,
     Escape,
+    Failed,
     Gate,
     Help,
     Hide,
@@ -36,6 +37,7 @@ from zoneclicker.core import (
     Space,
     Toggle,
     box_rect,
+    click_result,
     gate,
     key_rect,
     prune,
@@ -62,6 +64,10 @@ Anchor = Literal["w", "e", "center"]
 # Screen
 
 
+def win_error() -> str:
+    return f"win32 error {ctypes.get_last_error()}"
+
+
 class MONITORINFO(ctypes.Structure):
     _fields_ = (
         ("cbSize", wintypes.DWORD),
@@ -71,23 +77,25 @@ class MONITORINFO(ctypes.Structure):
     )
 
 
-def monitor_rect(monitor: int) -> Rect:
+def monitor_rect(monitor: int) -> Rect | Failed:
     """Rect of one monitor in whole-desktop pixels. Later: call it for every monitor."""
     info = MONITORINFO()
     info.cbSize = ctypes.sizeof(MONITORINFO)
-    user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info))
+    if not user32.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)):
+        return Failed("screen", f"GetMonitorInfoW failed ({win_error()})")
     r = info.rcMonitor
     return Rect(r.left, r.top, r.right - r.left, r.bottom - r.top)
 
 
-def primary_monitor_rect() -> Rect:
+def primary_monitor_rect() -> Rect | Failed:
     user32.MonitorFromPoint.restype = wintypes.HANDLE
     monitor = user32.MonitorFromPoint(wintypes.POINT(0, 0), MONITOR_DEFAULTTOPRIMARY)
     return monitor_rect(int(monitor))
 
 
-def set_dpi_aware() -> None:
-    ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # per-monitor
+def set_dpi_aware() -> int:
+    """Returns the HRESULT: 0 is fine, anything else is only worth a note."""
+    return int(ctypes.WinDLL("shcore").SetProcessDpiAwareness(2))  # per-monitor
 
 
 # Single instance
@@ -297,7 +305,6 @@ HELP_LINES: tuple[tuple[str, str], ...] = (
 
 
 def draw_help(overlay: Overlay, screen: Rect, hotkeys: tuple[str, ...]) -> None:
-    show(overlay, screen)
     overlay.canvas.delete("all")
     colors = overlay.colors
     lines = (("  ".join(hotkeys), "open / close"), *HELP_LINES)
@@ -315,7 +322,6 @@ def draw_help(overlay: Overlay, screen: Rect, hotkeys: tuple[str, ...]) -> None:
 
 
 def draw_grid(overlay: Overlay, screen: Rect, row: str | None) -> None:
-    show(overlay, screen)
     overlay.canvas.delete("all")
     local = Rect(0, 0, screen.w, screen.h)
     for row_letter in HOME:
@@ -333,7 +339,6 @@ def draw_grid(overlay: Overlay, screen: Rect, row: str | None) -> None:
 def draw_keyboard(
     overlay: Overlay, screen: Rect, box: Rect, highlighted: str | None, dx: int, dy: int
 ) -> None:
-    show(overlay, screen)
     overlay.canvas.delete("all")
     colors = overlay.colors
     local = Rect(box.x - screen.x, box.y - screen.y, box.w, box.h)
@@ -380,11 +385,18 @@ def mouse_input(flags: int) -> INPUT:
     return item
 
 
-def click(x: int, y: int, count: int) -> None:
-    user32.SetCursorPos(x, y)
+def click(x: int, y: int, count: int) -> Failed | None:
+    set_ok = bool(user32.SetCursorPos(x, y))
+    set_error = win_error()
     items = [mouse_input(MOUSEEVENTF_LEFTDOWN), mouse_input(MOUSEEVENTF_LEFTUP)] * count
     array = (INPUT * len(items))(*items)
-    user32.SendInput(len(items), array, ctypes.sizeof(INPUT))
+    sent = int(user32.SendInput(len(items), array, ctypes.sizeof(INPUT)))
+    failed = click_result(set_ok, sent, len(items))
+    if failed is None:
+        return None
+    return Failed(
+        "click", f"{failed.detail} ({set_error if not set_ok else win_error()})"
+    )
 
 
 # Effects
@@ -398,27 +410,61 @@ class Edges:
     hotkeys: tuple[str, ...]
 
 
-def run_effect(effect: Effect, edges: Edges) -> None:
+def run_draw(effect: Effect, edges: Edges) -> Failed | None:
+    """Show the overlay, then draw. A tkinter error becomes a Failed, never a crash."""
+    try:
+        match effect:
+            case DrawGrid(screen=s) | DrawKeyboard(screen=s) | DrawHelp(screen=s):
+                show(edges.overlay, s)
+    except tkinter.TclError as error:
+        return Failed("overlay", f"show failed: {error}")
+    try:
+        match effect:
+            case DrawGrid(screen=screen, row=row):
+                draw_grid(edges.overlay, screen, row)
+            case DrawKeyboard(
+                screen=screen, box=box, highlighted=highlighted, dx=dx, dy=dy
+            ):
+                draw_keyboard(edges.overlay, screen, box, highlighted, dx, dy)
+            case DrawHelp(screen=screen):
+                draw_help(edges.overlay, screen, edges.hotkeys)
+    except tkinter.TclError as error:
+        return Failed("draw", str(error))
+    return None
+
+
+def run_effect(effect: Effect, edges: Edges) -> Failed | None:
     match effect:
         case QueryScreen():
-            edges.actions.put(Opened(primary_monitor_rect()))
+            screen = primary_monitor_rect()
+            if isinstance(screen, Failed):
+                return screen
+            edges.actions.put(Opened(screen))
         case SetCapture(on=on):
             edges.capture.on = on
             forget_released(edges.capture)
-        case DrawGrid(screen=screen, row=row):
-            draw_grid(edges.overlay, screen, row)
-        case DrawKeyboard(
-            screen=screen, box=box, highlighted=highlighted, dx=dx, dy=dy
-        ):
-            draw_keyboard(edges.overlay, screen, box, highlighted, dx, dy)
-        case DrawHelp(screen=screen):
-            draw_help(edges.overlay, screen, edges.hotkeys)
+        case DrawGrid() | DrawKeyboard() | DrawHelp():
+            return run_draw(effect, edges)
         case Hide():
-            hide(edges.overlay)
+            try:
+                hide(edges.overlay)
+            except tkinter.TclError as error:
+                return Failed("overlay", f"hide failed: {error}")
         case Click(x=x, y=y, count=count):
             time.sleep(0.03)  # let the desktop repaint under the gone overlay
-            click(x, y, count)
+            return click(x, y, count)
         case Report(text=text):
             print(f"zoneclicker: {text}", flush=True)
         case Quit():
             edges.overlay.wash.quit()
+    return None
+
+
+def shutdown(capture: Capture, overlay: Overlay, listener: keyboard.Listener) -> None:
+    """Every exit path: stop swallowing keys, hide the overlay, stop the hook."""
+    capture.on = False
+    try:
+        hide(overlay)
+    except tkinter.TclError:
+        pass
+    listener.stop()
