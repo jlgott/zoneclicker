@@ -141,7 +141,21 @@ class Click:
     count: int
 
 
-Effect = QueryScreen | SetCapture | DrawGrid | DrawKeyboard | DrawHelp | Hide | Click
+@dataclass(frozen=True, slots=True)
+class Report:
+    text: str
+
+
+Effect = (
+    QueryScreen
+    | SetCapture
+    | DrawGrid
+    | DrawKeyboard
+    | DrawHelp
+    | Hide
+    | Click
+    | Report
+)
 
 
 # Geometry: pure functions, whole-desktop pixels
@@ -179,6 +193,17 @@ def key_center(box: Rect, letter: str, dx: int, dy: int) -> tuple[int, int]:
     return rect.x + rect.w // 2, rect.y + rect.h // 2
 
 
+def inside(screen: Rect, x: int, y: int) -> bool:
+    return screen.x <= x < screen.x + screen.w and screen.y <= y < screen.y + screen.h
+
+
+def clamp_nudge(screen: Rect, box: Rect, dx: int, dy: int) -> tuple[int, int]:
+    """Limit a nudge so the box shifted by (dx, dy) stays fully inside the screen."""
+    low_x, high_x = screen.x - box.x, screen.x + screen.w - box.x - box.w
+    low_y, high_y = screen.y - box.y, screen.y + screen.h - box.y - box.h
+    return max(low_x, min(high_x, dx)), max(low_y, min(high_y, dy))
+
+
 # Transitions
 
 
@@ -206,9 +231,13 @@ def on_letter(state: Grid | Keyboard, ch: str) -> tuple[State, list[Effect]]:
 
 
 def on_arrow(state: Keyboard, ax: int, ay: int) -> tuple[State, list[Effect]]:
-    moved = replace(
-        state, dx=state.dx + ax * ARROW_STEP_PX, dy=state.dy + ay * ARROW_STEP_PX
+    dx, dy = clamp_nudge(
+        state.screen,
+        state.box,
+        state.dx + ax * ARROW_STEP_PX,
+        state.dy + ay * ARROW_STEP_PX,
     )
+    moved = replace(state, dx=dx, dy=dy)
     draw = DrawKeyboard(moved.screen, moved.box, moved.highlighted, moved.dx, moved.dy)
     return moved, [draw]
 
@@ -217,6 +246,8 @@ def on_click(state: Keyboard, count: int) -> tuple[State, list[Effect]]:
     if state.highlighted is None:
         return state, []
     x, y = key_center(state.box, state.highlighted, state.dx, state.dy)
+    if not inside(state.screen, x, y):
+        return state, [Report("click point off screen")]
     return Hidden(), [*close(), Click(x, y, count)]
 
 
@@ -324,6 +355,28 @@ def update(state: State, action: Action) -> tuple[State, list[Effect]]:
             return replace(new_state, trail=trail), effects
         case _:
             return new_state, effects
+
+
+def check(state: State) -> list[str]:
+    """Invariants every reachable state must hold. Returns violations (empty = ok)."""
+    problems: list[str] = []
+    match state:
+        case Hidden():
+            pass
+        case Grid(row=row):
+            if row is not None and row not in HOME:
+                problems.append(f"grid row not on the home row: {row!r}")
+        case Keyboard(screen=screen, box=box, highlighted=hl, dx=dx, dy=dy):
+            if hl is not None and hl not in "".join(QWERTY_ROWS):
+                problems.append(f"highlighted key not on the keyboard: {hl!r}")
+            if clamp_nudge(screen, box, dx, dy) != (dx, dy):
+                problems.append(f"keyboard off screen: dx={dx} dy={dy}")
+        case HelpOpen(under=under):
+            if not isinstance(under, Grid | Keyboard):
+                problems.append("help is not over a grid or keyboard")
+            else:
+                problems.extend(check(under))
+    return problems
 
 
 # Key gate: a key's release goes where its press went

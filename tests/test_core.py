@@ -9,12 +9,17 @@ from zoneclicker.core import (
     Escape,
     Gate,
     Grid,
+    HelpOpen,
     Hidden,
     Keyboard,
     Letter,
     Opened,
     Rect,
+    Report,
+    Space,
     State,
+    check,
+    clamp_nudge,
     gate,
     prune,
     trail_of,
@@ -112,7 +117,7 @@ class TrailTests(unittest.TestCase):
             state, _ = update(state, Arrow(1, 0))
         self.assertLess(len(trail_of(state)), 10)
         assert isinstance(state, Keyboard)
-        self.assertEqual(state.dx, 60_000)
+        self.assertEqual(state.dx, SCREEN.w - state.box.x - state.box.w)  # clamped
         back, _ = update(state, Escape())
         self.assertIsInstance(back, Grid)
 
@@ -122,6 +127,53 @@ class TrailTests(unittest.TestCase):
         state, _ = update(state, Enter())
         state, _ = update(state, Letter("1"))
         self.assertEqual(trail_of(state), before)
+
+
+class ClampTests(unittest.TestCase):
+    BOX = Rect(100, 200, 50, 40)
+
+    def test_inside_is_unchanged(self) -> None:
+        self.assertEqual(clamp_nudge(SCREEN, self.BOX, 10, -20), (10, -20))
+
+    def test_far_nudges_stop_at_each_edge(self) -> None:
+        self.assertEqual(clamp_nudge(SCREEN, self.BOX, 5000, 5000), (750, 660))
+        self.assertEqual(clamp_nudge(SCREEN, self.BOX, -5000, -5000), (-100, -200))
+
+    def test_arrows_cannot_push_the_keyboard_off_screen(self) -> None:
+        state = run([Opened(SCREEN), Letter("l"), Letter("l"), Letter("p")])
+        for _ in range(1000):
+            state, _ = update(state, Arrow(1, 1))
+        assert isinstance(state, Keyboard)
+        self.assertEqual(check(state), [])
+        self.assertEqual(
+            (
+                state.box.x + state.dx + state.box.w,
+                state.box.y + state.dy + state.box.h,
+            ),
+            (900, 900),
+        )
+
+
+class CheckTests(unittest.TestCase):
+    BOX = Rect(100, 100, 90, 90)
+
+    def test_reachable_states_are_ok(self) -> None:
+        state = run([Opened(SCREEN), Letter("d"), Letter("f"), Letter("q")])
+        self.assertEqual(check(state), [])
+        self.assertEqual(check(HelpOpen(Grid(SCREEN, None, ()))), [])
+
+    def test_each_violation_is_named(self) -> None:
+        self.assertEqual(len(check(Grid(SCREEN, "z", ()))), 1)
+        self.assertEqual(len(check(Keyboard(SCREEN, self.BOX, "1", 0, 0, ()))), 1)
+        self.assertEqual(len(check(Keyboard(SCREEN, self.BOX, None, 9999, 0, ()))), 1)
+
+
+class ClickGuardTests(unittest.TestCase):
+    def test_click_off_screen_is_reported_not_sent(self) -> None:
+        state = Keyboard(SCREEN, Rect(100, 100, 90, 90), "p", 9999, 0, ())
+        new_state, effects = update(state, Space())
+        self.assertEqual(new_state, state)
+        self.assertEqual(effects, [Report("click point off screen")])
 
 
 if __name__ == "__main__":

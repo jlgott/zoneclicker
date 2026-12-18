@@ -30,6 +30,7 @@ from zoneclicker.core import (
     Opened,
     QueryScreen,
     Rect,
+    Report,
     SetCapture,
     Space,
     Toggle,
@@ -416,3 +417,5 @@ def run_effect(effect: Effect, edges: Edges) -> None:
         case Click(x=x, y=y, count=count):
             time.sleep(0.03)  # let the desktop repaint under the gone overlay
             click(x, y, count)
+        case Report(text=text):
+            print(f"zoneclicker: {text}", flush=True)
