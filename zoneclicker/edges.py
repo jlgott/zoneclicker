@@ -41,6 +41,7 @@ from zoneclicker.core import (
 from zoneclicker.settings import Colors
 
 user32 = ctypes.WinDLL("user32", use_last_error=True)
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
 KEY_COLOR = "#010101"  # drawn see-through on the drawing window
 LLKHF_INJECTED = 0x10
@@ -51,6 +52,8 @@ WS_EX_NOACTIVATE = 0x08000000
 INPUT_MOUSE = 0
 MOUSEEVENTF_LEFTDOWN = 0x0002
 MOUSEEVENTF_LEFTUP = 0x0004
+ERROR_ALREADY_EXISTS = 183
+MUTEX_NAME = "Local\\zoneclicker"  # the Rust port uses the same name
 
 Anchor = Literal["w", "e", "center"]
 
@@ -83,6 +86,18 @@ def primary_monitor_rect() -> Rect:
 
 def set_dpi_aware() -> None:
     ctypes.WinDLL("shcore").SetProcessDpiAwareness(2)  # per-monitor
+
+
+# Single instance
+
+
+def acquire_single_instance() -> int | None:
+    """Take the named mutex. Returns its handle (keep it), or None if already running."""
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
+        return None
+    return int(handle or 0)
 
 
 # Keyboard hook

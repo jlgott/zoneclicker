@@ -48,7 +48,10 @@ def main() -> None:
     overlay = make_overlay(settings.colors)
     edges = Edges(actions, capture, overlay, settings.hotkeys)
     start_hook(actions, capture, settings.hotkeys)
-    print(f"Ready. Press {', '.join(settings.hotkeys)} to open. Ctrl+C to quit.")
+    print(
+        f"Ready. Press {', '.join(settings.hotkeys)} to open. "
+        "Close this window to quit."
+    )
     overlay.wash.after(
         10, pump, overlay.wash, actions, edges, Loop(Hidden(), settings.log)
     )
